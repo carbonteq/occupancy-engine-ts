@@ -35,10 +35,14 @@ export interface LlmConfig {
   timeout_seconds?: number;
   max_retries?: number;
   temperature?: number | null;
+  max_tokens?: number | null;
 }
 
 const DEFAULT_TIMEOUT_SECONDS = 120.0;
 const DEFAULT_MAX_RETRIES = 2;
+// Thinking is on by default on the current Anthropic model and counts toward max_tokens, and
+// LangChain's own default is far too small for an adjudication plus its thinking.
+const DEFAULT_ANTHROPIC_MAX_TOKENS = 8192;
 
 export function createChatModel(config: LlmConfig): BaseChatModel {
   const provider = resolveProvider(config.provider ?? "auto");
@@ -108,13 +112,15 @@ function createAnthropicModel(config: LlmConfig): BaseChatModel {
   if (!apiKey) {
     throw new AgentConfigurationError("Anthropic provider requires ANTHROPIC_API_KEY.");
   }
-  const model = config.model || process.env.ANTHROPIC_MODEL || "claude-haiku-4-5";
+  const model = config.model || process.env.ANTHROPIC_MODEL || "claude-haiku-5-5";
   return new ChatAnthropic({
     model,
     apiKey,
     maxRetries: config.max_retries ?? DEFAULT_MAX_RETRIES,
     clientOptions: { timeout: (config.timeout_seconds ?? DEFAULT_TIMEOUT_SECONDS) * 1000 },
-    ...(config.temperature != null ? { temperature: config.temperature } : {}),
+    maxTokens: config.max_tokens ?? DEFAULT_ANTHROPIC_MAX_TOKENS,
+    // temperature is deliberately not forwarded: the current Anthropic models reject a
+    // non-default temperature with a 400.
   });
 }
 

@@ -33,7 +33,7 @@ signal) and `GET /v1/schema`.
 - Schemas: zod 3 (the port's stand-in for Python pydantic)
 - HTTP: `fetch` + `Bun.serve` — no client or server HTTP dependency
 - Tests/lint: `bun test`, Biome
-- Provider model: `claude-haiku-4-5` (benchmarking/judge use sonnet)
+- Provider model: `claude-haiku-5-5` (benchmarking/judge use sonnet)
 
 ## First run
 
@@ -80,7 +80,7 @@ abandoned; the fix is recoverable from `origin/feat/typed-data-service`.
   The deterministic E2E suite (`test/e2e/`) is the guardrail — keep it green.
 - **Never swap libraries** for "equivalents." LangChain.js stays; zod is the only
   intentional pydantic substitution.
-- **Haiku** is the provider model. Benchmarking/judge stays sonnet.
+- **Haiku 5.5** (`claude-haiku-5-5`) is the provider model. Benchmarking/judge stays sonnet.
 - **Native TS only** — no Python-referencing names or comments; the code must not
   advertise that a Python version exists.
 - **Don't commit** gitignored artefacts — `.env`, `experiments/`, `runs/`, `dist/`,
