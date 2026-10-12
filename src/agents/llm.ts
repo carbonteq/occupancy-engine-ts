@@ -35,10 +35,14 @@ export interface LlmConfig {
   timeout_seconds?: number;
   max_retries?: number;
   temperature?: number | null;
+  max_tokens?: number | null;
 }
 
 const DEFAULT_TIMEOUT_SECONDS = 120.0;
 const DEFAULT_MAX_RETRIES = 2;
+// Thinking is on by default on the current Anthropic model and counts toward max_tokens, and
+// LangChain's own default is far too small for an adjudication plus its thinking.
+const DEFAULT_ANTHROPIC_MAX_TOKENS = 8192;
 
 export function createChatModel(config: LlmConfig): BaseChatModel {
   const provider = resolveProvider(config.provider ?? "auto");
@@ -108,13 +112,23 @@ function createAnthropicModel(config: LlmConfig): BaseChatModel {
   if (!apiKey) {
     throw new AgentConfigurationError("Anthropic provider requires ANTHROPIC_API_KEY.");
   }
-  const model = config.model || process.env.ANTHROPIC_MODEL || "claude-haiku-4-5";
+  const model = config.model || process.env.ANTHROPIC_MODEL || "claude-haiku-5-5";
   return new ChatAnthropic({
     model,
     apiKey,
     maxRetries: config.max_retries ?? DEFAULT_MAX_RETRIES,
     clientOptions: { timeout: (config.timeout_seconds ?? DEFAULT_TIMEOUT_SECONDS) * 1000 },
-    ...(config.temperature != null ? { temperature: config.temperature } : {}),
+    maxTokens: config.max_tokens ?? DEFAULT_ANTHROPIC_MAX_TOKENS,
+    // The current Anthropic models reject ANY non-default sampling value with a 400, so none of
+    // temperature, top_p or top_k may reach the wire. Not forwarding `config.temperature` is not
+    // enough: @langchain/anthropic 0.3.34 puts its OWN sentinels (`temperature`, `top_k: -1`,
+    // `top_p: -1`) into every request for a model it does not special-case — it special-cases only
+    // opus-4-1, sonnet-4-5 and haiku-4-5, so claude-haiku-5-5 gets the sentinels and the call fails
+    // with `top_p cannot be set to -1 for this model`. invocationParams() spreads invocationKwargs
+    // LAST, so setting the three keys to undefined there deletes them, and undefined keys are
+    // dropped when the request body is serialised. Measured: without this the master adjudicator
+    // 400s on every call and silently falls back to the raw heuristic score.
+    invocationKwargs: { temperature: undefined, top_p: undefined, top_k: undefined },
   });
 }
 

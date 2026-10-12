@@ -844,8 +844,10 @@ export async function investigate_address(
       model: request.model,
       base_url: request.base_url,
       timeout_seconds: request.agent_timeout_seconds,
-      // Deterministic investigation: temperature 0 so the master adjudicator and
-      // the heuristic subagent (both use this one instance) score reproducibly.
+      // temperature 0 still makes the OpenAI and Gemini paths reproducible (master adjudicator
+      // and heuristic subagent share this instance). The Anthropic path ignores it because the
+      // current Anthropic models reject non-default sampling with a 400, so an Anthropic
+      // investigation is no longer deterministic.
       temperature: 0,
     });
     const toolset = make_toolset(request.retrieval_mode);
