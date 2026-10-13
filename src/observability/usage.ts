@@ -13,9 +13,39 @@ export function extractUsage(message: unknown): TokenUsage {
     usage = asDict(responseMetadata["token_usage"]);
   }
   const normalized = normalizeUsage(usage);
+  applyAnthropicPromptTotal(normalized, asDict(responseMetadata["usage"]));
   normalized.raw_usage = usage;
   normalized.raw_response_metadata = responseMetadata;
   return normalized;
+}
+
+/**
+ * `TokenUsage.input_tokens` is the WHOLE prompt, cached tokens included — how OpenAI
+ * (`prompt_tokens` ⊇ `cached_tokens`) and Gemini (`promptTokenCount` ⊇ `cachedContentTokenCount`)
+ * report it, and what `estimateCost` relies on when it splits out the cached share.
+ *
+ * Anthropic is the exception: its `input_tokens` counts only the uncached remainder, with
+ * `cache_creation_input_tokens` and `cache_read_input_tokens` reported beside it, and
+ * @langchain/anthropic 0.3.34 copies that number straight into `usage_metadata.input_tokens`.
+ * Left alone, every prompt-cached call under-reports its prompt and `estimateCost` subtracts the
+ * cache a second time — cached investigations were logged ~43% below their real cost (X-094).
+ *
+ * The total is derived from the raw Anthropic usage, which a non-streaming call carries verbatim in
+ * `response_metadata.usage`, rather than by adding to `usage_metadata`. That stays correct if a later
+ * LangChain release starts summing the fields itself. Streaming responses omit `input_tokens` from
+ * that object and are left as they are; the engine does not stream model output.
+ */
+function applyAnthropicPromptTotal(normalized: TokenUsage, raw: Dict): void {
+  const isAnthropic = "cache_creation_input_tokens" in raw || "cache_read_input_tokens" in raw;
+  if (!isAnthropic || raw["input_tokens"] === undefined || raw["input_tokens"] === null) {
+    return;
+  }
+  const cacheCreation = int(raw["cache_creation_input_tokens"]);
+  const cacheRead = int(raw["cache_read_input_tokens"]);
+  normalized.input_tokens = int(raw["input_tokens"]) + cacheCreation + cacheRead;
+  normalized.cache_creation_input_tokens = cacheCreation;
+  normalized.cache_read_input_tokens = cacheRead;
+  normalized.total_tokens = normalized.input_tokens + normalized.output_tokens;
 }
 
 function normalizeUsage(usage: Dict): TokenUsage {
