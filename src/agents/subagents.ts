@@ -34,8 +34,11 @@ const _PROMPT_CACHE_ENABLED = ["1", "true", "yes", "on"].includes(
   (process.env.OE_PROMPT_CACHE ?? "").trim().toLowerCase(),
 );
 
-/** Wrap prompt text in an Anthropic cache_control block when prompt caching is enabled. */
-function _cache_content(text: string): MessageContent {
+/**
+ * Wrap prompt text in an Anthropic cache_control block when prompt caching is enabled. Exported for
+ * the master adjudicator (orchestrator.ts), which shares the same flag.
+ */
+export function _cache_content(text: string): MessageContent {
   if (!_PROMPT_CACHE_ENABLED) {
     return text;
   }

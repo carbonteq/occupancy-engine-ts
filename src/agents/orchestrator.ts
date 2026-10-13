@@ -67,7 +67,7 @@ import {
 import { QueryCache } from "./query_cache.ts";
 import { fallbackSchemaGuide, summarizeDataSchema } from "./schema_guide.ts";
 import { scoreResults } from "./scoring.ts";
-import { RetrievalHeuristicSubagent, error_result, type HeuristicSubagent } from "./subagents.ts";
+import { RetrievalHeuristicSubagent, _cache_content, error_result, type HeuristicSubagent } from "./subagents.ts";
 import { make_toolset } from "./toolsets/index.ts";
 import { makeInvestigationTrace, runnableConfig, type InvestigationTrace } from "./tracing.ts";
 import { evaluate_packet_gates } from "../heuristics/index.ts";
@@ -745,15 +745,21 @@ export class AgentOrchestrator {
       return fallback_adjudication(raw_score, "No master LLM configured; using raw heuristic score as calibrated score.");
     }
 
+    // Two cache breakpoints under OE_PROMPT_CACHE, as for the workers. The system prompt (with the
+    // tool schema ahead of it) is identical across investigations, so a batch reads it from cache
+    // within the TTL. The case message is unique per address, so it pays only when a validation
+    // retry re-sends the conversation below.
     const messages: any[] = [
-      new SystemMessage({ content: MASTER_ADJUDICATION_SYSTEM_PROMPT }),
+      new SystemMessage({ content: _cache_content(MASTER_ADJUDICATION_SYSTEM_PROMPT) }),
       new HumanMessage({
-        content: master_adjudication_user_prompt(
-          prompt_context(context, request.prompt_profile),
-          raw_score,
-          results.map((result) => _compact_worker_result(result, false)),
-          conflicts.map((conflict) => ({ ...conflict })),
-          true,
+        content: _cache_content(
+          master_adjudication_user_prompt(
+            prompt_context(context, request.prompt_profile),
+            raw_score,
+            results.map((result) => _compact_worker_result(result, false)),
+            conflicts.map((conflict) => ({ ...conflict })),
+            true,
+          ),
         ),
       }),
     ];
